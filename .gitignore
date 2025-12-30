@@ -1,0 +1,56 @@
+#######################################
+# Terraform
+#######################################
+.terraform/
+.terraform.lock.hcl
+terraform.tfstate
+terraform.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+#######################################
+# Secrets / Environment
+#######################################
+.env
+.env.*
+*.pem
+*.key
+id_rsa
+id_rsa.pub
+
+#######################################
+# Azure / Auth
+#######################################
+.azure/
+.azureProfile.json
+
+#######################################
+# Python / Flask
+#######################################
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+
+#######################################
+# Docker
+#######################################
+docker-compose.override.yml
+*.log
+
+#######################################
+# OS / Editor
+#######################################
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
