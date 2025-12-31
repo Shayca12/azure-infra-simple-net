@@ -34,7 +34,13 @@ variable "share_quota_gb" {
 }
 
 variable "storage_account_name" {
-  type    = string
-  default = "simplenetworksa"
+  type = string
+
+
+}
+
+variable "my_public_ip" {
+  type        = string
+  description = "Temporary public IP for Terraform to create the file share (x.x.x.x)"
 
 }

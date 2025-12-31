@@ -11,7 +11,7 @@ resource "azurerm_network_security_group" "public_subnet" {
     protocol                   = "Tcp"
     source_port_range          = "*"
     destination_port_range     = "22"
-    source_address_prefix      = "212.199.39.28/32"
+    source_address_prefix      = "80.230.118.172/32"
     destination_address_prefix = "*"
   }
 

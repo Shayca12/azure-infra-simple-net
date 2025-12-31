@@ -11,6 +11,7 @@ resource "azurerm_subnet" "public_subnet" {
   resource_group_name  = var.Resource_Group
   virtual_network_name = azurerm_virtual_network.vnet_SimpleNet.name
   address_prefixes     = [var.public_subnet_cidr]
+  service_endpoints    = ["Microsoft.Storage"]
 
 }
 
@@ -19,5 +20,7 @@ resource "azurerm_subnet" "private_subnet" {
   resource_group_name  = var.Resource_Group
   virtual_network_name = azurerm_virtual_network.vnet_SimpleNet.name
   address_prefixes     = [var.private_subnet_cidr]
+
+  service_endpoints = ["Microsoft.Storage"]
 
 }
