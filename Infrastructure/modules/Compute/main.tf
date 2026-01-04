@@ -151,9 +151,12 @@ resource "azurerm_linux_virtual_machine" "db_vm" {
 
   custom_data = base64encode(local.db_cloud_init)
 
+  
 
   tags = {
     environment = "dev"
+
+
   }
 
 }
