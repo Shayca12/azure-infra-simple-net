@@ -11,7 +11,7 @@ resource "azurerm_network_security_group" "public_subnet" {
     protocol                   = "Tcp"
     source_port_range          = "*"
     destination_port_range     = "22"
-    source_address_prefix      = "80.230.118.172/32"
+    source_address_prefix      = "${var.my_public_ip}/32"
     destination_address_prefix = "*"
   }
 
@@ -45,6 +45,19 @@ resource "azurerm_network_security_group" "private_subnet" {
     source_address_prefix      = tostring(var.app_subnet_cidr)
     destination_address_prefix = "*"
   }
+
+  security_rule {
+    name                       = "allow-ssh-from-app-subnet"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "22"
+    source_address_prefix      = var.app_subnet_cidr
+    destination_address_prefix = "*"
+  }
+
 
 }
 

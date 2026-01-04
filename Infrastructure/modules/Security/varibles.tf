@@ -26,3 +26,9 @@ variable "app_subnet_cidr" {
   default = "10.0.1.0/24"
 
 }
+
+variable "my_public_ip" {
+  type        = string
+  description = "Your public IP (x.x.x.x) for SSH access"
+  default     = "212.199.39.28"
+}

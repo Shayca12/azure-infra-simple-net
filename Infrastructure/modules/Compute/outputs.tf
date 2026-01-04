@@ -4,7 +4,7 @@ output "app_public_ip" {
 
 }
 
-output "db_priavte_ip" {
+output "db_private_ip" {
   description = "The private IP address of the database server"
   value       = azurerm_network_interface.db_nic.private_ip_address
 

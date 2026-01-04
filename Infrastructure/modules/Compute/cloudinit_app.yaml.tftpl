@@ -1,0 +1,140 @@
+#cloud-config
+package_update: true
+package_upgrade: false
+
+packages:
+  - python3
+  - python3-venv
+  - python3-pip
+
+write_files:
+  - path: /opt/app/app.py
+    permissions: "0644"
+    owner: root:root
+    content: |
+      from flask import Flask, request, jsonify
+      import os
+      import psycopg2
+
+      app = Flask(__name__)
+
+      def get_conn():
+          return psycopg2.connect(
+              host=os.environ["DB_HOST"],
+              dbname=os.environ["DB_NAME"],
+              user=os.environ["DB_USER"],
+              password=os.environ["DB_PASSWORD"],
+              connect_timeout=5
+          )
+
+      @app.get("/health")
+      def health():
+          return {"status": "ok"}
+
+      @app.post("/data")
+      def add_data():
+          payload = request.get_json(force=True)
+          name = payload.get("name")
+          value = payload.get("value")
+
+          conn = get_conn()
+          cur = conn.cursor()
+          cur.execute("""
+              CREATE TABLE IF NOT EXISTS metrics (
+                  id serial primary key,
+                  name text,
+                  value float
+              )
+          """)
+          cur.execute("INSERT INTO metrics (name, value) VALUES (%s, %s)", (name, float(value)))
+          conn.commit()
+          cur.close()
+          conn.close()
+          return jsonify({"inserted": True})
+
+      @app.get("/data")
+      def read_data():
+          conn = get_conn()
+          cur = conn.cursor()
+          cur.execute("SELECT id, name, value FROM metrics ORDER BY id DESC LIMIT 20")
+          rows = cur.fetchall()
+          cur.close()
+          conn.close()
+          return jsonify([{"id": r[0], "name": r[1], "value": r[2]} for r in rows])
+
+      if __name__ == "__main__":
+          port = int(os.environ.get("APP_PORT", "5000"))
+          app.run(host="0.0.0.0", port=port)
+
+  - path: /etc/default/flask-app
+    permissions: "0644"
+    owner: root:root
+    content: |
+      DB_HOST=${db_private_ip}
+      DB_NAME=${db_name}
+      DB_USER=${db_user}
+      DB_PASSWORD=${db_password}
+      APP_PORT=${app_port}
+
+  - path: /usr/local/bin/wait-for-db.sh
+    permissions: "0755"
+    owner: root:root
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      set +H
+
+      # Load env file if exists
+      if [ -f /etc/default/flask-app ]; then
+        set -a
+        source /etc/default/flask-app
+        set +a
+      fi
+
+      for i in {1..60}; do
+        /opt/app/venv/bin/python - <<'PY' && exit 0 || true
+      import os, psycopg2
+      conn = psycopg2.connect(
+          host=os.environ["DB_HOST"],
+          dbname=os.environ["DB_NAME"],
+          user=os.environ["DB_USER"],
+          password=os.environ["DB_PASSWORD"],
+          connect_timeout=3
+      )
+      conn.close()
+      print("db ok")
+      PY
+        sleep 2
+      done
+
+      echo "DB is not ready after retries" >&2
+      exit 1
+
+  - path: /etc/systemd/system/flask-app.service
+    permissions: "0644"
+    owner: root:root
+    content: |
+      [Unit]
+      Description=Flask App
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=simple
+      WorkingDirectory=/opt/app
+      EnvironmentFile=/etc/default/flask-app
+      ExecStartPre=/usr/local/bin/wait-for-db.sh
+      ExecStart=/opt/app/venv/bin/python /opt/app/app.py
+      Restart=always
+      RestartSec=3
+      User=root
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - [ bash, -lc, "python3 -m venv /opt/app/venv" ]
+  - [ bash, -lc, "/opt/app/venv/bin/pip install --upgrade pip" ]
+  - [ bash, -lc, "/opt/app/venv/bin/pip install flask psycopg2-binary" ]
+  - [ bash, -lc, "systemctl daemon-reload" ]
+  - [ bash, -lc, "systemctl enable --now flask-app" ]

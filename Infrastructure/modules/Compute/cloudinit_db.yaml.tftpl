@@ -1,0 +1,90 @@
+#cloud-config
+package_update: true
+package_upgrade: false
+
+packages:
+  - postgresql
+  - postgresql-contrib
+
+write_files:
+  - path: /usr/local/bin/db-init.sh
+    permissions: "0755"
+    owner: root:root
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      set +H  # disable history expansion (password may contain !)
+
+      DB_NAME="${db_name}"
+      DB_USER="${db_user}"
+      DB_PASSWORD="${db_password}"
+      APP_SUBNET="${app_subnet_cidr}"
+      MOUNT_PATH="${mount_path}"
+
+      echo "[DB] enabling postgres..."
+      systemctl enable --now postgresql
+
+      # ---------- Optional: mount managed disk for persistence ----------
+      DISK="/dev/disk/azure/scsi1/lun0"
+      if [ -b "$DISK" ]; then
+        echo "[DB] disk detected: $DISK"
+        mkdir -p "$MOUNT_PATH"
+
+        if ! blkid "$DISK" >/dev/null 2>&1; then
+          echo "[DB] formatting disk..."
+          mkfs.ext4 -F "$DISK"
+        fi
+
+        UUID="$(blkid -s UUID -o value "$DISK")"
+        if ! grep -q "$UUID" /etc/fstab; then
+          echo "UUID=$UUID $MOUNT_PATH ext4 defaults,nofail 0 2" >> /etc/fstab
+        fi
+        mount -a
+
+        PGVER="$(psql -V | awk '{print $3}' | cut -d. -f1)"
+        SRC="/var/lib/postgresql/$PGVER/main"
+        DST="$MOUNT_PATH/postgresql/$PGVER/main"
+
+        if [ -d "$SRC" ] && [ ! -d "$DST" ]; then
+          echo "[DB] moving PGDATA to $DST ..."
+          systemctl stop postgresql
+          mkdir -p "$(dirname "$DST")"
+          rsync -aH "$SRC/" "$DST/"
+          chown -R postgres:postgres "$MOUNT_PATH/postgresql"
+          rm -rf "$SRC"
+          ln -s "$DST" "$SRC"
+          systemctl start postgresql
+        fi
+      else
+        echo "[DB] no managed disk found at $DISK (skipping persistence)"
+      fi
+
+      # ---------- Configure Postgres to listen + allow app subnet ----------
+      PGVER="$(ls /etc/postgresql | head -n1)"
+      CONF="/etc/postgresql/$PGVER/main/postgresql.conf"
+      HBA="/etc/postgresql/$PGVER/main/pg_hba.conf"
+
+      sed -i "s/^[# ]*listen_addresses.*/listen_addresses = '*'/" "$CONF"
+
+      if ! grep -qE "host\s+all\s+all\s+$APP_SUBNET\s+" "$HBA"; then
+        echo "host all all $APP_SUBNET scram-sha-256" >> "$HBA"
+      fi
+
+      systemctl restart postgresql
+
+      # ---------- Create user + db (IDEMPOTENT) ----------
+      echo "[DB] creating role/db if missing..."
+
+      sudo -u postgres psql -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_roles WHERE rolname='$DB_USER'" | grep -q 1 \
+        || sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE USER \"$DB_USER\" WITH PASSWORD '$DB_PASSWORD';"
+
+      sudo -u postgres psql -v ON_ERROR_STOP=1 -lqt | cut -d\| -f1 | tr -d ' ' | grep -qx "$DB_NAME" \
+        || sudo -u postgres createdb -O "$DB_USER" "$DB_NAME"
+
+      sudo -u postgres psql -v ON_ERROR_STOP=1 -d "$DB_NAME" -c "GRANT ALL ON SCHEMA public TO \"$DB_USER\";" || true
+      sudo -u postgres psql -v ON_ERROR_STOP=1 -d "$DB_NAME" -c "ALTER SCHEMA public OWNER TO \"$DB_USER\";" || true
+
+      echo "[DB] done."
+
+runcmd:
+  - [ bash, -lc, "/usr/local/bin/db-init.sh" ]

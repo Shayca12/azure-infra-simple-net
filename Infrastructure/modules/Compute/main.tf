@@ -36,7 +36,7 @@ resource "azurerm_network_interface_security_group_association" "app_nic_nsg_ass
 }
 
 
-resource "azurerm_linux_virtual_machine" "app-vm" {
+resource "azurerm_linux_virtual_machine" "app_vm" {
   name                = "vm-${var.name_prefix}-app"
   resource_group_name = var.resource_group_name
   location            = var.location
@@ -99,9 +99,26 @@ resource "azurerm_network_interface_security_group_association" "db_nic_nsg_asso
 
 }
 
+resource "azurerm_managed_disk" "db_data" {
+  name                 = "datadisk-${var.name_prefix}-db"
+  location             = var.location
+  resource_group_name  = var.resource_group_name
+  storage_account_type = "StandardSSD_LRS"
+  create_option        = "Empty"
+  disk_size_gb         = 32
+}
+
+resource "azurerm_virtual_machine_data_disk_attachment" "db_data_attach" {
+  managed_disk_id    = azurerm_managed_disk.db_data.id
+  virtual_machine_id = azurerm_linux_virtual_machine.db_vm.id
+  lun                = 0
+  caching            = "ReadWrite"
+}
 
 
-resource "azurerm_linux_virtual_machine" "db-vm" {
+
+
+resource "azurerm_linux_virtual_machine" "db_vm" {
   name                = "vm-${var.name_prefix}-db"
   resource_group_name = var.resource_group_name
   location            = var.location

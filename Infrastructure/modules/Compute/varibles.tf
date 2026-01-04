@@ -19,17 +19,19 @@ variable "private_subnet_id" {
 
 }
 
+variable "ver" {
+  type    = string
+  default = "1.0"
+}
+
+
 variable "db_nsg_id" {
   type = string
 
 
 }
 
-variable "storage_account_name" {
-  type    = string
-  default = "simplenetworksa"
 
-}
 
 variable "mount_path" {
   type    = string
@@ -49,11 +51,6 @@ variable "app_nsg_id" {
 
 }
 
-variable "storage_share_name" {
-  type    = string
-  default = "dbdata"
-
-}
 
 variable "app_subnet_cidr" {
   type    = string
@@ -96,4 +93,9 @@ variable "db_user" {
 variable "db_password" {
   type      = string
   sensitive = true
+}
+
+variable "app_port" {
+  type    = number
+  default = 5000
 }
