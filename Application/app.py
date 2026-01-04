@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify
 import os
 import psycopg2
+from datetime import datetime, timezone
 
 app = Flask(__name__)
 
@@ -10,55 +11,84 @@ def get_conn():
         dbname=os.getenv("DB_NAME"),
         user=os.getenv("DB_USER"),
         password=os.getenv("DB_PASS"),
+        connect_timeout=5
     )
 
-@app.get("/data")
-def data():
-    # חובה לקבל את שלושת הפרמטרים ב-GET
-    name = request.args.get("name")
-    value = request.args.get("value")
-    time = request.args.get("time")
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
-    if not name or not value or not time:
-        return jsonify({
-            "error": "Missing required query params: name, value, time"
-        }), 400
+@app.post("/data")
+def add_data():
+    payload = request.get_json(force=True)
 
-    # המרה למספר (אם value לא מספר -> 400)
+    name = payload.get("name")
+    value = payload.get("value")
+
+    if not name or value is None:
+        return jsonify({"error": "Missing required fields: name, value"}), 400
+
     try:
         value_num = float(value)
-    except ValueError:
+    except (TypeError, ValueError):
         return jsonify({"error": "value must be a number"}), 400
 
-    # שמירה ל-PostgreSQL
+    # Server-side exact timestamp (UTC)
+    created_at = datetime.now(timezone.utc).isoformat()
+
     conn = get_conn()
     cur = conn.cursor()
 
-    # טבלה נוצרת אם לא קיימת
     cur.execute("""
         CREATE TABLE IF NOT EXISTS measurements (
           id SERIAL PRIMARY KEY,
           name TEXT NOT NULL,
           value DOUBLE PRECISION NOT NULL,
-          time TEXT NOT NULL
+          created_at TIMESTAMPTZ NOT NULL
         );
     """)
 
     cur.execute(
-        "INSERT INTO measurements (name, value, time) VALUES (%s, %s, %s)",
-        (name, value_num, time)
+        "INSERT INTO measurements (name, value, created_at) VALUES (%s, %s, %s)",
+        (name, value_num, created_at)
     )
 
     conn.commit()
     cur.close()
     conn.close()
 
-    # מחזיר את אותו JSON
     return jsonify({
         "name": name,
         "value": value_num,
-        "time": time
-    })
+        "created_at": created_at
+    }), 201
+
+@app.get("/data")
+def read_data():
+    conn = get_conn()
+    cur = conn.cursor()
+
+    cur.execute("""
+        SELECT id, name, value, created_at
+        FROM measurements
+        ORDER BY id DESC
+        LIMIT 20
+    """)
+
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    return jsonify([
+        {
+            "id": r[0],
+            "name": r[1],
+            "value": float(r[2]),
+            "created_at": r[3].isoformat()
+        }
+        for r in rows
+    ])
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+    port = int(os.environ.get("APP_PORT", "5000"))
+    app.run(host="0.0.0.0", port=port)
